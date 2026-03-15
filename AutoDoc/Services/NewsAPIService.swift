@@ -20,7 +20,7 @@ struct NewsAPIService: NewsAPIServicing {
     private let baseURLString = "https://webapi.autodoc.ru"
     private let networkManager: NetworkManaging
 
-    init(networkManager: NetworkManaging = NetworkManager.shared) {
+    init(networkManager: NetworkManaging) {
         self.networkManager = networkManager
     }
 
