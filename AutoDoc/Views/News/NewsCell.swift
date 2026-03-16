@@ -50,7 +50,7 @@ final class NewsCell: UICollectionViewCell {
     private let descriptionLabel: UILabel = {
         let label = UILabel()
         label.font = .preferredFont(forTextStyle: .subheadline)
-        label.numberOfLines = 3
+        label.numberOfLines = 0
         label.textColor = .label
         return label
     }()
@@ -74,6 +74,8 @@ final class NewsCell: UICollectionViewCell {
     // MARK: - Properties
 
     weak var delegate: NewsCellDelegate?
+
+    private var currentImageURL: URL?
 
     // MARK: - Init
 
@@ -103,10 +105,28 @@ final class NewsCell: UICollectionViewCell {
         descriptionLabel.text = item.description
         categoryLabel.text = item.categoryType
 
-        descriptionLabel.numberOfLines = isExpanded ? 0 : 3
-        let readMoreTitle = isExpanded ? "Скрыть" : "Читать полностью"
-        readMoreButton.setTitle(readMoreTitle, for: .normal)
+        // В свернутом состоянии описание скрыто полностью.
+        // По нажатию "Читать полностью" — раскрываем и больше не сворачиваем.
+        descriptionLabel.isHidden = !isExpanded
+        readMoreButton.isHidden = isExpanded
+        readMoreButton.setTitle("Читать полностью", for: .normal)
+    }
 
+    /// Устанавливает изображение обложки новости.
+    func setImage(_ image: UIImage?) {
+        titleImageView.image = image
+    }
+
+    func setImageURL(_ url: URL?) {
+        if currentImageURL != url {
+            titleImageView.image = nil
+        }
+        currentImageURL = url
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        currentImageURL = nil
         titleImageView.image = nil
     }
 

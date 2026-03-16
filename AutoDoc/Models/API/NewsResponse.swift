@@ -43,10 +43,12 @@ extension NewsResponseDTO {
 
 private extension NewsArticleDTO {
 
-    /// Локальный ISO8601 форматтер для парсинга `publishedDate`.
-    static let dateFormatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    /// Локальный форматтер для парсинга `publishedDate` из API (`yyyy-MM-dd'T'HH:mm:ss`).
+    static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
         return formatter
     }()
 

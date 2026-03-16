@@ -6,6 +6,7 @@
 //
 
 import UIKit
+import Combine
 
 /// Экран новостной ленты с UICollectionView и Diffable Data Source.
 final class NewsViewController: UIViewController {
@@ -22,6 +23,10 @@ final class NewsViewController: UIViewController {
 
     private let viewModel: NewsViewModel
 
+    // MARK: - Combine
+
+    private var cancellables: Set<AnyCancellable> = []
+
     // MARK: - UI
 
     private let contentView = NewsView()
@@ -33,8 +38,11 @@ final class NewsViewController: UIViewController {
     /// Кэш соответствия идентификаторам элементов, чтобы по `ItemID` получать `NewsItem`.
     private var itemsByID: [ItemID: NewsItem] = [:]
 
-    /// Текущий набор раскрытых элементов по `NewsItem.id` (заложено под пункт 7 плана).
+    /// Текущий набор раскрытых элементов по `NewsItem.id`.
     private var expandedIDs: Set<ItemID> = []
+
+    /// Флаг, чтобы не запрашивать первую страницу несколько раз.
+    private var didLoadInitialPage = false
 
     // MARK: - Init
 
@@ -59,7 +67,10 @@ final class NewsViewController: UIViewController {
         title = "Новости"
         navigationController?.navigationBar.prefersLargeTitles = true
 
+        contentView.collectionView.delegate = self
+
         configureDataSource()
+        bindViewModel()
         
         applySnapshot(items: [])
     }
@@ -73,6 +84,16 @@ final class NewsViewController: UIViewController {
         return formatter
     }()
 
+    private func bindViewModel() {
+        viewModel.$items
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] items in
+                guard let self = self else { return }
+                self.applySnapshot(items: items, expandedIDs: self.expandedIDs, animatingDifferences: true)
+            }
+            .store(in: &cancellables)
+    }
+
     private func configureDataSource() {
         let cellRegistration = UICollectionView.CellRegistration<NewsCell, ItemID> { [weak self] (cell: NewsCell, _: IndexPath, id: ItemID) in
             guard
@@ -85,6 +106,24 @@ final class NewsViewController: UIViewController {
             let isExpanded = self.expandedIDs.contains(id)
             cell.delegate = self
             cell.configure(with: item, isExpanded: isExpanded, dateFormatter: self.dateFormatter)
+
+            // Загрузка изображения (если есть URL) через кэш.
+            let url = item.titleImageUrl
+            cell.setImageURL(url)
+
+            if let url {
+                Task {
+                    let image = try? await ImageCache.shared.image(for: url)
+                    await MainActor.run {
+                        // Ячейка могла переиспользоваться под другой id, поэтому проверяем.
+                        guard let currentIndexPath = self.contentView.collectionView.indexPath(for: cell),
+                              let currentID = self.dataSource?.itemIdentifier(for: currentIndexPath),
+                              currentID == id
+                        else { return }
+                        cell.setImage(image)
+                    }
+                }
+            }
         }
 
         dataSource = DataSource(collectionView: contentView.collectionView) { (collectionView: UICollectionView, indexPath: IndexPath, itemIdentifier: ItemID) -> UICollectionViewCell? in
@@ -99,6 +138,17 @@ final class NewsViewController: UIViewController {
                 case .loading:
                     return UICollectionViewCell()
                 }
+        }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+
+        guard !didLoadInitialPage else { return }
+        didLoadInitialPage = true
+
+        Task {
+            await viewModel.loadFirstPage()
         }
     }
 
@@ -131,14 +181,33 @@ extension NewsViewController: NewsCellDelegate {
             return
         }
 
-        if expandedIDs.contains(itemID) {
-            expandedIDs.remove(itemID)
-        } else {
-            expandedIDs.insert(itemID)
-        }
+        // Только раскрываем.
+        guard !expandedIDs.contains(itemID) else { return }
+        expandedIDs.insert(itemID)
 
-        let items = itemsByID.values.sorted { $0.id < $1.id }
-        applySnapshot(items: items, expandedIDs: expandedIDs, animatingDifferences: true)
+        // Обновляем только конкретный элемент без пересчёта snapshot
+        guard var snapshot = dataSource?.snapshot() else { return }
+        snapshot.reconfigureItems([itemID])
+        dataSource?.apply(snapshot, animatingDifferences: false)
+    }
+}
+
+// MARK: - UICollectionViewDelegate
+
+extension NewsViewController: UICollectionViewDelegate {
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        let offsetY = scrollView.contentOffset.y
+        let contentHeight = scrollView.contentSize.height
+        let height = scrollView.bounds.height
+
+        guard contentHeight > 0 else { return }
+
+        // Триггерим подгрузку следующей страницы, когда пользователь приблизился к концу списка.
+        if offsetY > contentHeight - height * 1.5 {
+            Task {
+                await viewModel.loadNextPage()
+            }
+        }
     }
 }
 

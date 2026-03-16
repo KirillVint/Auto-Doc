@@ -27,6 +27,7 @@ final class NewsView: UIView {
     }
 
     private func setupCollectionView() {
+        collectionView.showsVerticalScrollIndicator = false
         addSubview(collectionView)
     }
     
