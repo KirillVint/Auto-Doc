@@ -1,0 +1,150 @@
+import UIKit
+import SnapKit
+
+protocol NewsCellDelegate: AnyObject {
+    func newsCellDidTapReadMore(_ cell: NewsCell)
+}
+
+final class NewsCell: UICollectionViewCell {
+
+    // MARK: - Subviews
+
+    private let cardBackgroundView: UIView = {
+        let view = UIView()
+        view.backgroundColor = .secondarySystemBackground
+        view.layer.cornerRadius = 16
+        view.layer.masksToBounds = true
+        return view
+    }()
+
+    private let verticalStack: UIStackView = {
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = 8
+        return stack
+    }()
+
+    private let titleImageView: UIImageView = {
+        let imageView = UIImageView()
+        imageView.contentMode = .scaleAspectFill
+        imageView.clipsToBounds = true
+        imageView.layer.cornerRadius = 16
+        imageView.backgroundColor = .tertiarySystemFill
+        return imageView
+    }()
+
+    private let titleLabel: UILabel = {
+        let label = UILabel()
+        label.font = .preferredFont(forTextStyle: .headline)
+        label.numberOfLines = 0
+        return label
+    }()
+
+    private let dateLabel: UILabel = {
+        let label = UILabel()
+        label.font = .preferredFont(forTextStyle: .caption1)
+        label.textColor = .secondaryLabel
+        return label
+    }()
+
+    private let descriptionLabel: UILabel = {
+        let label = UILabel()
+        label.font = .preferredFont(forTextStyle: .subheadline)
+        label.numberOfLines = 3
+        label.textColor = .label
+        return label
+    }()
+
+    private let readMoreButton: UIButton = {
+        let button = UIButton(type: .system)
+        button.setTitle("Читать далее", for: .normal)
+        button.titleLabel?.font = .preferredFont(forTextStyle: .subheadline)
+        button.tintColor = .systemRed
+        button.contentHorizontalAlignment = .leading
+        return button
+    }()
+
+    private let categoryLabel: UILabel = {
+        let label = UILabel()
+        label.font = .preferredFont(forTextStyle: .caption2)
+        label.textColor = .secondaryLabel
+        return label
+    }()
+
+    // MARK: - Properties
+
+    weak var delegate: NewsCellDelegate?
+
+    // MARK: - Init
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        contentView.backgroundColor = .clear
+        readMoreButton.addTarget(self, action: #selector(handleReadMoreTap), for: .touchUpInside)
+        
+        addSubviews()
+        addConstraints()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    // MARK: - Configuration
+
+    func configure(
+        with item: NewsItem,
+        isExpanded: Bool,
+        dateFormatter: DateFormatter
+    ) {
+        titleLabel.text = item.title
+        dateLabel.text = dateFormatter.string(from: item.publishedDate)
+        descriptionLabel.text = item.description
+        categoryLabel.text = item.categoryType
+
+        descriptionLabel.numberOfLines = isExpanded ? 0 : 3
+        let readMoreTitle = isExpanded ? "Скрыть" : "Читать полностью"
+        readMoreButton.setTitle(readMoreTitle, for: .normal)
+
+        titleImageView.image = nil
+    }
+
+    // MARK: - Private
+    
+    private func addSubviews() {
+        contentView.addSubview(cardBackgroundView)
+        
+        cardBackgroundView.addSubview(verticalStack)
+        
+        verticalStack.addArrangedSubview(titleImageView)
+        verticalStack.addArrangedSubview(titleLabel)
+        verticalStack.addArrangedSubview(dateLabel)
+        verticalStack.addArrangedSubview(descriptionLabel)
+        verticalStack.addArrangedSubview(readMoreButton)
+        verticalStack.addArrangedSubview(categoryLabel)
+    }
+    
+    private func addConstraints() {
+        cardBackgroundView.snp.makeConstraints { make in
+            make.edges.equalToSuperview()
+        }
+        
+        verticalStack.snp.makeConstraints { make in
+            make.top.equalToSuperview().offset(16)
+            make.leading.equalToSuperview().offset(16)
+            make.trailing.equalToSuperview().inset(16)
+            make.bottom.equalToSuperview().inset(16)
+        }
+        
+        titleImageView.snp.makeConstraints { make in
+            make.height.equalTo(titleImageView.snp.width).multipliedBy(0.6).priority(750)
+        }
+    }
+    
+    @objc
+    private func handleReadMoreTap() {
+        delegate?.newsCellDidTapReadMore(self)
+    }
+}
+

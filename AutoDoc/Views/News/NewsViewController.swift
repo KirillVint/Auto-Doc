@@ -60,38 +60,45 @@ final class NewsViewController: UIViewController {
         navigationController?.navigationBar.prefersLargeTitles = true
 
         configureDataSource()
+        
         applySnapshot(items: [])
     }
 
     // MARK: - Setup
 
-    private func configureDataSource() {
-        let cellRegistration = UICollectionView.CellRegistration<UICollectionViewCell, ItemID> { [weak self] (cell: UICollectionViewCell, _: IndexPath, id: ItemID) in
-            guard let item = self?.itemsByID[id] else { return }
+    private lazy var dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        return formatter
+    }()
 
-            var content = UIListContentConfiguration.subtitleCell()
-            content.text = item.title
-            content.secondaryText = DateFormatter.localizedString(
-                from: item.publishedDate,
-                dateStyle: .medium,
-                timeStyle: .short
-            )
-            content.textProperties.numberOfLines = 2
-            cell.contentConfiguration = content
+    private func configureDataSource() {
+        let cellRegistration = UICollectionView.CellRegistration<NewsCell, ItemID> { [weak self] (cell: NewsCell, _: IndexPath, id: ItemID) in
+            guard
+                let self = self,
+                let item = self.itemsByID[id]
+            else {
+                return
+            }
+
+            let isExpanded = self.expandedIDs.contains(id)
+            cell.delegate = self
+            cell.configure(with: item, isExpanded: isExpanded, dateFormatter: self.dateFormatter)
         }
 
         dataSource = DataSource(collectionView: contentView.collectionView) { (collectionView: UICollectionView, indexPath: IndexPath, itemIdentifier: ItemID) -> UICollectionViewCell? in
             let section = NewsSection(rawValue: indexPath.section) ?? NewsSection.news
             switch section {
-            case .news:
-                return collectionView.dequeueConfiguredReusableCell(
-                    using: cellRegistration,
-                    for: indexPath,
-                    item: itemIdentifier
-                )
-            case .loading:
-                return UICollectionViewCell()
-            }
+                case .news:
+                    return collectionView.dequeueConfiguredReusableCell(
+                        using: cellRegistration,
+                        for: indexPath,
+                        item: itemIdentifier
+                    )
+                case .loading:
+                    return UICollectionViewCell()
+                }
         }
     }
 
@@ -106,8 +113,32 @@ final class NewsViewController: UIViewController {
         snapshot.appendSections([NewsSection.news])
         let ids = items.map { $0.id }
         snapshot.appendItems(ids, toSection: NewsSection.news)
+        snapshot.reloadItems(ids)
 
         guard let dataSource = dataSource else { return }
         dataSource.apply(snapshot, animatingDifferences: animatingDifferences)
     }
 }
+
+// MARK: - NewsCellDelegate
+
+extension NewsViewController: NewsCellDelegate {
+    func newsCellDidTapReadMore(_ cell: NewsCell) {
+        guard
+            let indexPath = contentView.collectionView.indexPath(for: cell),
+            let itemID = dataSource?.itemIdentifier(for: indexPath)
+        else {
+            return
+        }
+
+        if expandedIDs.contains(itemID) {
+            expandedIDs.remove(itemID)
+        } else {
+            expandedIDs.insert(itemID)
+        }
+
+        let items = itemsByID.values.sorted { $0.id < $1.id }
+        applySnapshot(items: items, expandedIDs: expandedIDs, animatingDifferences: true)
+    }
+}
+
