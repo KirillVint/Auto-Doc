@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		ED9D67942F6817E300281919 /* SnapKit in Frameworks */ = {isa = PBXBuildFile; productRef = ED9D67932F6817E300281919 /* SnapKit */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		ED9D66BD2F65CD0000281919 /* AutoDoc.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AutoDoc.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -36,6 +40,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				ED9D67942F6817E300281919 /* SnapKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -78,6 +83,7 @@
 			);
 			name = AutoDoc;
 			packageProductDependencies = (
+				ED9D67932F6817E300281919 /* SnapKit */,
 			);
 			productName = AutoDoc;
 			productReference = ED9D66BD2F65CD0000281919 /* AutoDoc.app */;
@@ -107,6 +113,9 @@
 			);
 			mainGroup = ED9D66B42F65CD0000281919;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				ED9D67922F6817E300281919 /* XCRemoteSwiftPackageReference "SnapKit" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = ED9D66BE2F65CD0000281919 /* Products */;
 			projectDirPath = "";
@@ -351,6 +360,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		ED9D67922F6817E300281919 /* XCRemoteSwiftPackageReference "SnapKit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/SnapKit/SnapKit.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 5.7.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		ED9D67932F6817E300281919 /* SnapKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = ED9D67922F6817E300281919 /* XCRemoteSwiftPackageReference "SnapKit" */;
+			productName = SnapKit;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = ED9D66B52F65CD0000281919 /* Project object */;
 }
