@@ -27,6 +27,9 @@ enum NewsLayoutBuilder {
 
     /// Вертикальный интервал между ячейками.
     private static let lineSpacing: CGFloat = 12
+    
+    /// Минимальная желаемая ширина карточки (чтобы текст не “ломался” на iPad).
+    private static let minimumCardWidth: CGFloat = 360
 
     /// Создаёт layout для новостной ленты с учётом окружения (iPhone / iPad).
     static func makeLayout() -> UICollectionViewCompositionalLayout {
@@ -42,9 +45,7 @@ enum NewsLayoutBuilder {
     /// Секция с ячейками новостей: вертикальный список, размер по контенту (estimated),
     /// на iPad — несколько колонок по `horizontalSizeClass`.
     private static func makeNewsSection(layoutEnvironment: NSCollectionLayoutEnvironment) -> NSCollectionLayoutSection {
-        let traitCollection = layoutEnvironment.traitCollection
-        let isRegular = traitCollection.horizontalSizeClass == .regular
-        let columnsCount = isRegular ? 2 : 1
+        let columnsCount = preferredColumnsCount(layoutEnvironment: layoutEnvironment)
         let fraction: CGFloat = 1.0 / CGFloat(columnsCount)
 
         let itemSize = NSCollectionLayoutSize(
@@ -77,5 +78,22 @@ enum NewsLayoutBuilder {
         section.boundarySupplementaryItems = [footer]
 
         return section
+    }
+    
+    /// Подбирает количество колонок под текущую ширину контейнера.
+    /// На iPhone остаёмся в 1 колонке; на iPad (regular) стремимся к 2-3 колонкам.
+    private static func preferredColumnsCount(layoutEnvironment: NSCollectionLayoutEnvironment) -> Int {
+        let traitCollection = layoutEnvironment.traitCollection
+        guard traitCollection.horizontalSizeClass == .regular else { return 1 }
+        
+        let containerWidth = layoutEnvironment.container.effectiveContentSize.width
+        let horizontalInsets = contentInsets.leading + contentInsets.trailing
+        let availableWidth = max(0, containerWidth - horizontalInsets)
+        
+        // Формула учитывает промежутки между колонками.
+        let columns = Int(floor((availableWidth + interItemSpacing) / (minimumCardWidth + interItemSpacing)))
+        
+        // 2 колонки — базово для iPad, 3 — для больших экранов/ландшафта.
+        return max(2, min(3, columns))
     }
 }

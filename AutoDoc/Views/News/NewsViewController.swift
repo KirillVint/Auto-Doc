@@ -45,6 +45,8 @@ final class NewsViewController: UIViewController {
     private var didLoadInitialPage = false
 
     private var appliedIDs: [ItemID] = []
+    
+    private var horizontalSizeClassTraitRegistration: AnyObject?
 
     // MARK: - Init
 
@@ -73,8 +75,39 @@ final class NewsViewController: UIViewController {
 
         configureDataSource()
         bindViewModel()
+        configureTraitChanges()
         
         applySnapshot(items: [])
+    }
+
+    private func configureTraitChanges() {
+        if #available(iOS 17.0, *) {
+            // iOS 17+: API регистрации изменений трейтов (без deprecated override).
+            horizontalSizeClassTraitRegistration = registerForTraitChanges([UITraitHorizontalSizeClass.self]) { [weak self] (_: NewsViewController, _: UITraitCollection) in
+                self?.contentView.collectionView.collectionViewLayout.invalidateLayout()
+            } as AnyObject
+        }
+    }
+    
+    @available(iOS, deprecated: 17.0, message: "Use registerForTraitChanges(_:handler:) instead.")
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        
+        // iOS 16 и ниже: при смене size class принудительно пересчитываем layout.
+        if #unavailable(iOS 17.0) {
+            if previousTraitCollection?.horizontalSizeClass != traitCollection.horizontalSizeClass {
+                contentView.collectionView.collectionViewLayout.invalidateLayout()
+            }
+        }
+    }
+    
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        
+        // На повороте инвалидируем layout в анимации, чтобы секция пересчиталась под новую ширину.
+        coordinator.animate { [weak self] _ in
+            self?.contentView.collectionView.collectionViewLayout.invalidateLayout()
+        }
     }
 
     // MARK: - Setup
