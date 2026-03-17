@@ -12,13 +12,15 @@ import SnapKit
 final class NewsView: UIView {
 
     let collectionView: UICollectionView
+    private let initialLoadingSpinner = UIActivityIndicatorView(style: .large)
 
     override init(frame: CGRect) {
-        let layout = NewsLayoutBuilder.makeLayout(includeLoadingSection: false)
+        let layout = NewsLayoutBuilder.makeLayout()
         self.collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
         super.init(frame: frame)
 
         setupCollectionView()
+        setupInitialLoadingSpinner()
         addConstraints()
     }
 
@@ -30,10 +32,28 @@ final class NewsView: UIView {
         collectionView.showsVerticalScrollIndicator = false
         addSubview(collectionView)
     }
+
+    private func setupInitialLoadingSpinner() {
+        initialLoadingSpinner.hidesWhenStopped = true
+        initialLoadingSpinner.stopAnimating()
+        addSubview(initialLoadingSpinner)
+    }
     
     private func addConstraints() {
         collectionView.snp.makeConstraints { make in
             make.edges.equalToSuperview()
+        }
+
+        initialLoadingSpinner.snp.makeConstraints { make in
+            make.center.equalToSuperview()
+        }
+    }
+
+    func setInitialLoadingVisible(_ visible: Bool) {
+        if visible {
+            initialLoadingSpinner.startAnimating()
+        } else {
+            initialLoadingSpinner.stopAnimating()
         }
     }
 }

@@ -44,6 +44,8 @@ final class NewsViewController: UIViewController {
     /// Флаг, чтобы не запрашивать первую страницу несколько раз.
     private var didLoadInitialPage = false
 
+    private var appliedIDs: [ItemID] = []
+
     // MARK: - Init
 
     init(viewModel: NewsViewModel) {
@@ -67,7 +69,7 @@ final class NewsViewController: UIViewController {
         title = "Новости"
         navigationController?.navigationBar.prefersLargeTitles = true
 
-        contentView.collectionView.delegate = self
+        contentView.collectionView.prefetchDataSource = self
 
         configureDataSource()
         bindViewModel()
@@ -90,6 +92,24 @@ final class NewsViewController: UIViewController {
             .sink { [weak self] items in
                 guard let self = self else { return }
                 self.applySnapshot(items: items, expandedIDs: self.expandedIDs, animatingDifferences: true)
+            }
+            .store(in: &cancellables)
+
+        viewModel.$isLoading
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] isLoading in
+                guard let self else { return }
+                self.contentView.setInitialLoadingVisible(isLoading && self.viewModel.items.isEmpty)
+            }
+            .store(in: &cancellables)
+
+        viewModel.$isLoadingMore
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] isLoadingMore in
+                guard let self else { return }
+                self.updateLoadingFooter(isLoading: isLoadingMore)
             }
             .store(in: &cancellables)
     }
@@ -135,10 +155,25 @@ final class NewsViewController: UIViewController {
                         for: indexPath,
                         item: itemIdentifier
                     )
-                case .loading:
-                    return UICollectionViewCell()
                 }
         }
+
+        dataSource?.supplementaryViewProvider = { [weak self] collectionView, kind, indexPath in
+            guard kind == LoadingFooterView.elementKind else { return nil }
+            let footer = collectionView.dequeueReusableSupplementaryView(
+                ofKind: kind,
+                withReuseIdentifier: String(describing: LoadingFooterView.self),
+                for: indexPath
+            ) as? LoadingFooterView
+            footer?.setLoading(self?.viewModel.isLoadingMore == true)
+            return footer
+        }
+
+        contentView.collectionView.register(
+            LoadingFooterView.self,
+            forSupplementaryViewOfKind: LoadingFooterView.elementKind,
+            withReuseIdentifier: String(describing: LoadingFooterView.self)
+        )
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -159,14 +194,37 @@ final class NewsViewController: UIViewController {
         self.expandedIDs = expandedIDs
         self.itemsByID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
 
-        var snapshot = Snapshot()
-        snapshot.appendSections([NewsSection.news])
         let ids = items.map { $0.id }
-        snapshot.appendItems(ids, toSection: NewsSection.news)
-        snapshot.reloadItems(ids)
 
         guard let dataSource = dataSource else { return }
-        dataSource.apply(snapshot, animatingDifferences: animatingDifferences)
+
+        // Инкрементально добавляем новые id, чтобы не перегружать UI и не ломать скролл.
+        if appliedIDs.count <= ids.count, ids.starts(with: appliedIDs) {
+            var snapshot = dataSource.snapshot()
+            if snapshot.sectionIdentifiers.isEmpty {
+                snapshot.appendSections([.news])
+            }
+            let newIDs = Array(ids.dropFirst(appliedIDs.count))
+            if !newIDs.isEmpty {
+                snapshot.appendItems(newIDs, toSection: .news)
+            }
+            appliedIDs = ids
+            dataSource.apply(snapshot, animatingDifferences: animatingDifferences)
+        } else {
+            var snapshot = Snapshot()
+            snapshot.appendSections([.news])
+            snapshot.appendItems(ids, toSection: .news)
+            appliedIDs = ids
+            dataSource.apply(snapshot, animatingDifferences: animatingDifferences)
+        }
+    }
+
+    private func updateLoadingFooter(isLoading: Bool) {
+        // Если footer сейчас видим — обновим его без перерисовки списка.
+        let visibleFooters = contentView.collectionView.visibleSupplementaryViews(ofKind: LoadingFooterView.elementKind)
+        for view in visibleFooters {
+            (view as? LoadingFooterView)?.setLoading(isLoading)
+        }
     }
 }
 
@@ -192,21 +250,28 @@ extension NewsViewController: NewsCellDelegate {
     }
 }
 
-// MARK: - UICollectionViewDelegate
+// MARK: - UICollectionViewDataSourcePrefetching
 
-extension NewsViewController: UICollectionViewDelegate {
-    func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        let offsetY = scrollView.contentOffset.y
-        let contentHeight = scrollView.contentSize.height
-        let height = scrollView.bounds.height
+extension NewsViewController: UICollectionViewDataSourcePrefetching {
+    func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
+        guard !viewModel.isLoading, !viewModel.isLoadingMore, viewModel.hasMorePages else { return }
 
-        guard contentHeight > 0 else { return }
+        let itemsCount = viewModel.items.count
+        guard itemsCount > 0 else { return }
 
-        // Триггерим подгрузку следующей страницы, когда пользователь приблизился к концу списка.
-        if offsetY > contentHeight - height * 1.5 {
-            Task {
-                await viewModel.loadNextPage()
-            }
+        let maxItem = indexPaths
+            .filter { (NewsSection(rawValue: $0.section) ?? .news) == .news }
+            .map(\.item)
+            .max() ?? 0
+
+        // Чуть заранее, чтобы не упираться в конец списка.
+        let threshold = max(0, itemsCount - 5)
+        guard maxItem >= threshold else { return }
+
+        // Показать спиннер сразу (footer), а затем начать загрузку.
+        updateLoadingFooter(isLoading: true)
+        Task {
+            await viewModel.loadNextPage()
         }
     }
 }

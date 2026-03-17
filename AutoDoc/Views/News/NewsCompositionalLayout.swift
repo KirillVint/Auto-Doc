@@ -10,7 +10,6 @@ import UIKit
 /// Идентификаторы секций новостной ленты.
 enum NewsSection: Int, CaseIterable {
     case news = 0
-    case loading = 1
 }
 
 /// Строит Compositional Layout для экрана новостей: одна секция с ячейками по контенту,
@@ -29,19 +28,13 @@ enum NewsLayoutBuilder {
     /// Вертикальный интервал между ячейками.
     private static let lineSpacing: CGFloat = 12
 
-    /// Высота footer с индикатором загрузки.
-    private static let loadingFooterHeight: CGFloat = 56
-
     /// Создаёт layout для новостной ленты с учётом окружения (iPhone / iPad).
-    /// - Parameter includeLoadingSection: если `true`, добавляется вторая секция под индикатор загрузки внизу.
-    static func makeLayout(includeLoadingSection: Bool = true) -> UICollectionViewCompositionalLayout {
+    static func makeLayout() -> UICollectionViewCompositionalLayout {
         UICollectionViewCompositionalLayout { sectionIndex, layoutEnvironment in
             guard let section = NewsSection(rawValue: sectionIndex) else { return nil }
             switch section {
             case .news:
                 return makeNewsSection(layoutEnvironment: layoutEnvironment)
-            case .loading:
-                return includeLoadingSection ? makeLoadingSection() : nil
             }
         }
     }
@@ -71,25 +64,17 @@ enum NewsLayoutBuilder {
         section.contentInsets = contentInsets
         section.interGroupSpacing = lineSpacing
 
-        return section
-    }
-
-    /// Секция с одним рядом для индикатора загрузки (footer-ячейка внизу списка).
-    private static func makeLoadingSection() -> NSCollectionLayoutSection {
-        let itemSize = NSCollectionLayoutSize(
+        // Footer для индикатора подгрузки: он не является отдельной секцией и не влияет на snapshot.
+        let footerSize = NSCollectionLayoutSize(
             widthDimension: .fractionalWidth(1.0),
-            heightDimension: .absolute(loadingFooterHeight)
+            heightDimension: .absolute(56)
         )
-        let item = NSCollectionLayoutItem(layoutSize: itemSize)
-
-        let groupSize = NSCollectionLayoutSize(
-            widthDimension: .fractionalWidth(1.0),
-            heightDimension: .absolute(loadingFooterHeight)
+        let footer = NSCollectionLayoutBoundarySupplementaryItem(
+            layoutSize: footerSize,
+            elementKind: LoadingFooterView.elementKind,
+            alignment: .bottom
         )
-        let group = NSCollectionLayoutGroup.horizontal(layoutSize: groupSize, subitems: [item])
-
-        let section = NSCollectionLayoutSection(group: group)
-        section.contentInsets = contentInsets
+        section.boundarySupplementaryItems = [footer]
 
         return section
     }

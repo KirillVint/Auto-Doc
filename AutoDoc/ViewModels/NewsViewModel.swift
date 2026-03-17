@@ -46,7 +46,7 @@ final class NewsViewModel {
 
     // MARK: - Init
 
-    init(apiService: NewsAPIServicing? = nil, pageSize: Int = 10) {
+    init(apiService: NewsAPIServicing? = nil, pageSize: Int = 15) {
         self.pageSize = pageSize
         if let apiService {
             self.apiService = apiService
