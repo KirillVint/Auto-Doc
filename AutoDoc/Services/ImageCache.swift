@@ -14,8 +14,6 @@ protocol ImageCaching: AnyObject {
 /// In-memory кэш изображений на NSCache, загрузка через URLSession.
 final class ImageCache: ImageCaching {
 
-    static let shared = ImageCache()
-
     private let memoryCache = NSCache<NSURL, UIImage>()
     private let urlSession: URLSession
 

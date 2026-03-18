@@ -9,7 +9,10 @@ import Foundation
 
 /// Протокол сервиса новостей.
 protocol NewsAPIServicing {
-    func fetchNews(page: Int, pageSize: Int) async throws -> (items: [NewsItem], totalCount: Int)
+    func fetchNews(
+        page: Int,
+        pageSize: Int
+    ) async throws -> NewsResponseDTO
 }
 
 /// Сервис загрузки новостей AutoDoc через публичное API.
@@ -17,7 +20,7 @@ struct NewsAPIService: NewsAPIServicing {
 
     // MARK: - Configuration
 
-    private let baseURLString = "https://webapi.autodoc.ru"
+    private let baseURLString = "https://webapi.autodoc.ru/api/news/1/15"
     private let networkManager: NetworkManaging
 
     init(networkManager: NetworkManaging) {
@@ -30,7 +33,10 @@ struct NewsAPIService: NewsAPIServicing {
     ///   - page: Номер страницы (начиная с 1).
     ///   - pageSize: Количество элементов на странице.
     /// - Returns: Кортеж массива доменных моделей и общего количества новостей.
-    func fetchNews(page: Int, pageSize: Int) async throws -> (items: [NewsItem], totalCount: Int) {
+    func fetchNews(
+        page: Int,
+        pageSize: Int
+    ) async throws -> NewsResponseDTO {
         guard page > 0, pageSize > 0 else {
             throw NetworkError.invalidURL("Page and pageSize must be positive. page=\(page), pageSize=\(pageSize)")
         }
@@ -48,8 +54,7 @@ struct NewsAPIService: NewsAPIServicing {
         request.httpMethod = "GET"
 
         let dto: NewsResponseDTO = try await networkManager.request(request)
-        let mapped = dto.toDomain()
-        return (items: mapped.items, totalCount: mapped.totalCount)
+        return dto
     }
 }
 

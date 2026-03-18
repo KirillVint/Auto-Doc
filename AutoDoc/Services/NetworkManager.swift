@@ -15,8 +15,6 @@ protocol NetworkManaging {
 /// Универсальный клиент поверх URLSession.
 final class NetworkManager: NetworkManaging {
 
-    static let shared = NetworkManager()
-
     private let session: URLSession
     private let decoder: JSONDecoder
 

@@ -14,37 +14,42 @@ enum NewsSection: Int, CaseIterable {
 
 /// Строит Compositional Layout для экрана новостей: одна секция с ячейками по контенту,
 /// адаптация под iPad (несколько колонок), опциональная секция с индикатором загрузки.
-enum NewsLayoutBuilder {
+struct NewsLayoutBuilder {
 
     /// Оценочная высота ячейки новости (свёрнутой), чтобы поддержать раскрытие по тапу.
-    private static let estimatedItemHeight: CGFloat = 280
+    private let estimatedItemHeight: CGFloat = 280
 
     /// Отступы контента от краёв коллекции.
-    private static let contentInsets = NSDirectionalEdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16)
+    private let contentInsets = NSDirectionalEdgeInsets(
+        top: 16,
+        leading: 16,
+        bottom: 16,
+        trailing: 16
+    )
 
     /// Горизонтальный интервал между ячейками на iPad.
-    private static let interItemSpacing: CGFloat = 16
+    private let interItemSpacing: CGFloat = 16
 
     /// Вертикальный интервал между ячейками.
-    private static let lineSpacing: CGFloat = 12
+    private let lineSpacing: CGFloat = 12
     
     /// Минимальная желаемая ширина карточки (чтобы текст не “ломался” на iPad).
-    private static let minimumCardWidth: CGFloat = 360
+    private let minimumCardWidth: CGFloat = 360
 
     /// Создаёт layout для новостной ленты с учётом окружения (iPhone / iPad).
-    static func makeLayout() -> UICollectionViewCompositionalLayout {
+    func makeLayout() -> UICollectionViewCompositionalLayout {
         UICollectionViewCompositionalLayout { sectionIndex, layoutEnvironment in
             guard let section = NewsSection(rawValue: sectionIndex) else { return nil }
             switch section {
             case .news:
-                return makeNewsSection(layoutEnvironment: layoutEnvironment)
+                return self.makeNewsSection(layoutEnvironment: layoutEnvironment)
             }
         }
     }
 
     /// Секция с ячейками новостей: вертикальный список, размер по контенту (estimated),
     /// на iPad — несколько колонок по `horizontalSizeClass`.
-    private static func makeNewsSection(layoutEnvironment: NSCollectionLayoutEnvironment) -> NSCollectionLayoutSection {
+    private func makeNewsSection(layoutEnvironment: NSCollectionLayoutEnvironment) -> NSCollectionLayoutSection {
         let columnsCount = preferredColumnsCount(layoutEnvironment: layoutEnvironment)
         let fraction: CGFloat = 1.0 / CGFloat(columnsCount)
 
@@ -82,7 +87,7 @@ enum NewsLayoutBuilder {
     
     /// Подбирает количество колонок под текущую ширину контейнера.
     /// На iPhone остаёмся в 1 колонке; на iPad (regular) стремимся к 2-3 колонкам.
-    private static func preferredColumnsCount(layoutEnvironment: NSCollectionLayoutEnvironment) -> Int {
+    private func preferredColumnsCount(layoutEnvironment: NSCollectionLayoutEnvironment) -> Int {
         let traitCollection = layoutEnvironment.traitCollection
         guard traitCollection.horizontalSizeClass == .regular else { return 1 }
         

@@ -6,9 +6,9 @@ final class LoadingFooterView: UICollectionReusableView {
     static let elementKind = "loading-footer"
 
     private let spinner: UIActivityIndicatorView = {
-        let v = UIActivityIndicatorView(style: .medium)
-        v.hidesWhenStopped = true
-        return v
+        let indicator = UIActivityIndicatorView(style: .medium)
+        indicator.hidesWhenStopped = true
+        return indicator
     }()
 
     override init(frame: CGRect) {

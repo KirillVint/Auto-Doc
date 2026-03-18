@@ -8,44 +8,18 @@
 import UIKit
 import Combine
 
-/// Экран новостной ленты с UICollectionView и Diffable Data Source.
 final class NewsViewController: UIViewController {
 
-    // MARK: - Types
-
-    /// В diffable data source используем в качестве идентификатора только `NewsItem.id` (Int),
-    /// чтобы не тянуть `NewsItem` в generic c требованием `Sendable`.
     typealias ItemID = Int
     typealias DataSource = UICollectionViewDiffableDataSource<NewsSection, ItemID>
     typealias Snapshot = NSDiffableDataSourceSnapshot<NewsSection, ItemID>
 
-    // MARK: - Dependencies
-
     private let viewModel: NewsViewModel
-
-    // MARK: - Combine
-
     private var cancellables: Set<AnyCancellable> = []
-
-    // MARK: - UI
-
     private let contentView = NewsView()
 
-    // MARK: - DataSource
-
     private var dataSource: DataSource?
-
-    /// Кэш соответствия идентификаторам элементов, чтобы по `ItemID` получать `NewsItem`.
-    private var itemsByID: [ItemID: NewsItem] = [:]
-
-    /// Текущий набор раскрытых элементов по `NewsItem.id`.
-    private var expandedIDs: Set<ItemID> = []
-
-    /// Флаг, чтобы не запрашивать первую страницу несколько раз.
-    private var didLoadInitialPage = false
-
     private var appliedIDs: [ItemID] = []
-    
     private var horizontalSizeClassTraitRegistration: AnyObject?
 
     // MARK: - Init
@@ -76,119 +50,96 @@ final class NewsViewController: UIViewController {
         configureDataSource()
         bindViewModel()
         configureTraitChanges()
-        
-        applySnapshot(items: [])
     }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        Task { await viewModel.loadFirstPage() }
+    }
+
+    // MARK: - Trait / Layout
 
     private func configureTraitChanges() {
         if #available(iOS 17.0, *) {
-            // iOS 17+: API регистрации изменений трейтов (без deprecated override).
-            horizontalSizeClassTraitRegistration = registerForTraitChanges([UITraitHorizontalSizeClass.self]) { [weak self] (_: NewsViewController, _: UITraitCollection) in
+            horizontalSizeClassTraitRegistration = registerForTraitChanges(
+                [UITraitHorizontalSizeClass.self]
+            ) { [weak self] (_: NewsViewController, _: UITraitCollection) in
                 self?.contentView.collectionView.collectionViewLayout.invalidateLayout()
             } as AnyObject
         }
     }
-    
+
     @available(iOS, deprecated: 17.0, message: "Use registerForTraitChanges(_:handler:) instead.")
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
-        
-        // iOS 16 и ниже: при смене size class принудительно пересчитываем layout.
         if #unavailable(iOS 17.0) {
             if previousTraitCollection?.horizontalSizeClass != traitCollection.horizontalSizeClass {
                 contentView.collectionView.collectionViewLayout.invalidateLayout()
             }
         }
     }
-    
+
     override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
         super.viewWillTransition(to: size, with: coordinator)
-        
-        // На повороте инвалидируем layout в анимации, чтобы секция пересчиталась под новую ширину.
         coordinator.animate { [weak self] _ in
             self?.contentView.collectionView.collectionViewLayout.invalidateLayout()
         }
     }
 
-    // MARK: - Setup
-
-    private lazy var dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .none
-        return formatter
-    }()
+    // MARK: - Bindings
 
     private func bindViewModel() {
+        // Список новостей → инкрементальный snapshot
         viewModel.$items
             .receive(on: DispatchQueue.main)
             .sink { [weak self] items in
-                guard let self = self else { return }
-                self.applySnapshot(items: items, expandedIDs: self.expandedIDs, animatingDifferences: true)
+                self?.applySnapshot(items: items)
             }
             .store(in: &cancellables)
 
-        viewModel.$isLoading
+        // Раскрытые ячейки → reconfigure только изменённый элемент
+        viewModel.$expandedIDs
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] expandedIDs in
+                self?.reconfigureExpandedItems(expandedIDs: expandedIDs)
+            }
+            .store(in: &cancellables)
+
+        // Полноэкранный лоадер первой загрузки
+        viewModel.$showInitialLoading
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] isLoading in
-                guard let self else { return }
-                self.contentView.setInitialLoadingVisible(isLoading && self.viewModel.items.isEmpty)
+            .sink { [weak self] show in
+                self?.contentView.setInitialLoadingVisible(show)
             }
             .store(in: &cancellables)
 
+        // Спиннер в футере пагинации
         viewModel.$isLoadingMore
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] isLoadingMore in
-                guard let self else { return }
-                self.updateLoadingFooter(isLoading: isLoadingMore)
+                self?.updateLoadingFooter(isLoading: isLoadingMore)
             }
             .store(in: &cancellables)
     }
 
+    // MARK: - DataSource
+
     private func configureDataSource() {
-        let cellRegistration = UICollectionView.CellRegistration<NewsCell, ItemID> { [weak self] (cell: NewsCell, _: IndexPath, id: ItemID) in
-            guard
-                let self = self,
-                let item = self.itemsByID[id]
-            else {
-                return
-            }
+        let cellRegistration = UICollectionView.CellRegistration<NewsCell, ItemID> { [weak self] cell, _, id in
+            guard let self, let item = self.viewModel.itemsByID[id] else { return }
 
-            let isExpanded = self.expandedIDs.contains(id)
             cell.delegate = self
-            cell.configure(with: item, isExpanded: isExpanded, dateFormatter: self.dateFormatter)
-
-            // Загрузка изображения (если есть URL) через кэш.
-            let url = item.titleImageUrl
-            cell.setImageURL(url)
-
-            if let url {
-                Task {
-                    let image = try? await ImageCache.shared.image(for: url)
-                    await MainActor.run {
-                        // Ячейка могла переиспользоваться под другой id, поэтому проверяем.
-                        guard let currentIndexPath = self.contentView.collectionView.indexPath(for: cell),
-                              let currentID = self.dataSource?.itemIdentifier(for: currentIndexPath),
-                              currentID == id
-                        else { return }
-                        cell.setImage(image)
-                    }
-                }
-            }
+            cell.configure(
+                with: item,
+                isExpanded: self.viewModel.expandedIDs.contains(id),
+                dateFormatter: self.viewModel.dateFormatter
+            )
         }
 
-        dataSource = DataSource(collectionView: contentView.collectionView) { (collectionView: UICollectionView, indexPath: IndexPath, itemIdentifier: ItemID) -> UICollectionViewCell? in
-            let section = NewsSection(rawValue: indexPath.section) ?? NewsSection.news
-            switch section {
-                case .news:
-                    return collectionView.dequeueConfiguredReusableCell(
-                        using: cellRegistration,
-                        for: indexPath,
-                        item: itemIdentifier
-                    )
-                }
+        dataSource = DataSource(collectionView: contentView.collectionView) { collectionView, indexPath, id in
+            collectionView.dequeueConfiguredReusableCell(using: cellRegistration, for: indexPath, item: id)
         }
 
         dataSource?.supplementaryViewProvider = { [weak self] collectionView, kind, indexPath in
@@ -209,31 +160,18 @@ final class NewsViewController: UIViewController {
         )
     }
 
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-
-        guard !didLoadInitialPage else { return }
-        didLoadInitialPage = true
-
-        Task {
-            await viewModel.loadFirstPage()
-        }
-    }
-
     // MARK: - Snapshot
 
-    /// Применяет snapshot к diffable data source для массива `NewsItem`.
-    func applySnapshot(items: [NewsItem], expandedIDs: Set<ItemID> = [], animatingDifferences: Bool = true) {
-        self.expandedIDs = expandedIDs
-        self.itemsByID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+    private func applySnapshot(items: [NewsItem]) {
+        guard let dataSource else { return }
 
-        let ids = items.map { $0.id }
+        let ids = items.map(\.id)
 
-        guard let dataSource = dataSource else { return }
+        var snapshot: Snapshot
 
-        // Инкрементально добавляем новые id, чтобы не перегружать UI и не ломать скролл.
+        // Инкрементально добавляем новые id — не ломаем скролл и не перегружаем UI.
         if appliedIDs.count <= ids.count, ids.starts(with: appliedIDs) {
-            var snapshot = dataSource.snapshot()
+            snapshot = dataSource.snapshot()
             if snapshot.sectionIdentifiers.isEmpty {
                 snapshot.appendSections([.news])
             }
@@ -241,23 +179,32 @@ final class NewsViewController: UIViewController {
             if !newIDs.isEmpty {
                 snapshot.appendItems(newIDs, toSection: .news)
             }
-            appliedIDs = ids
-            dataSource.apply(snapshot, animatingDifferences: animatingDifferences)
         } else {
-            var snapshot = Snapshot()
+            snapshot = Snapshot()
             snapshot.appendSections([.news])
             snapshot.appendItems(ids, toSection: .news)
-            appliedIDs = ids
-            dataSource.apply(snapshot, animatingDifferences: animatingDifferences)
         }
+
+        appliedIDs = ids
+        dataSource.apply(snapshot, animatingDifferences: true)
+    }
+
+    private func reconfigureExpandedItems(expandedIDs: Set<ItemID>) {
+        guard var snapshot = dataSource?.snapshot() else { return }
+        
+        let itemsToReconfigure = snapshot.itemIdentifiers.filter { expandedIDs.contains($0) }
+        
+        guard !itemsToReconfigure.isEmpty else { return }
+        
+        snapshot.reconfigureItems(itemsToReconfigure)
+        dataSource?.apply(snapshot, animatingDifferences: false)
     }
 
     private func updateLoadingFooter(isLoading: Bool) {
-        // Если footer сейчас видим — обновим его без перерисовки списка.
-        let visibleFooters = contentView.collectionView.visibleSupplementaryViews(ofKind: LoadingFooterView.elementKind)
-        for view in visibleFooters {
-            (view as? LoadingFooterView)?.setLoading(isLoading)
-        }
+        contentView.collectionView
+            .visibleSupplementaryViews(ofKind: LoadingFooterView.elementKind)
+            .compactMap { $0 as? LoadingFooterView }
+            .forEach { $0.setLoading(isLoading) }
     }
 }
 
@@ -268,18 +215,9 @@ extension NewsViewController: NewsCellDelegate {
         guard
             let indexPath = contentView.collectionView.indexPath(for: cell),
             let itemID = dataSource?.itemIdentifier(for: indexPath)
-        else {
-            return
-        }
+        else { return }
 
-        // Только раскрываем.
-        guard !expandedIDs.contains(itemID) else { return }
-        expandedIDs.insert(itemID)
-
-        // Обновляем только конкретный элемент без пересчёта snapshot
-        guard var snapshot = dataSource?.snapshot() else { return }
-        snapshot.reconfigureItems([itemID])
-        dataSource?.apply(snapshot, animatingDifferences: false)
+        viewModel.expandItem(id: itemID)
     }
 }
 
@@ -287,25 +225,14 @@ extension NewsViewController: NewsCellDelegate {
 
 extension NewsViewController: UICollectionViewDataSourcePrefetching {
     func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
-        guard !viewModel.isLoading, !viewModel.isLoadingMore, viewModel.hasMorePages else { return }
-
-        let itemsCount = viewModel.items.count
-        guard itemsCount > 0 else { return }
-
         let maxItem = indexPaths
             .filter { (NewsSection(rawValue: $0.section) ?? .news) == .news }
             .map(\.item)
             .max() ?? 0
 
-        // Чуть заранее, чтобы не упираться в конец списка.
-        let threshold = max(0, itemsCount - 5)
-        guard maxItem >= threshold else { return }
+        guard viewModel.shouldTriggerNextPage(for: maxItem) else { return }
 
-        // Показать спиннер сразу (footer), а затем начать загрузку.
         updateLoadingFooter(isLoading: true)
-        Task {
-            await viewModel.loadNextPage()
-        }
+        Task { await viewModel.loadNextPage() }
     }
 }
-

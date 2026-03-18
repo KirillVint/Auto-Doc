@@ -74,15 +74,22 @@ final class NewsCell: UICollectionViewCell {
     // MARK: - Properties
 
     weak var delegate: NewsCellDelegate?
-
+    
+    private let imageCache: ImageCaching
     private var currentImageURL: URL?
+    private var imageLoadingTask: Task<Void, Never>?
 
     // MARK: - Init
 
     override init(frame: CGRect) {
+        self.imageCache = ImageCache()
         super.init(frame: frame)
         contentView.backgroundColor = .clear
-        readMoreButton.addTarget(self, action: #selector(handleReadMoreTap), for: .touchUpInside)
+        readMoreButton.addTarget(
+            self,
+            action: #selector(handleReadMoreTap),
+            for: .touchUpInside
+        )
         
         addSubviews()
         addConstraints()
@@ -104,6 +111,7 @@ final class NewsCell: UICollectionViewCell {
         dateLabel.text = dateFormatter.string(from: item.publishedDate)
         descriptionLabel.text = item.description
         categoryLabel.text = item.categoryType
+        setImageURL(item.titleImageUrl)
 
         // В свернутом состоянии описание скрыто полностью.
         // По нажатию "Читать полностью" — раскрываем и больше не сворачиваем.
@@ -116,16 +124,37 @@ final class NewsCell: UICollectionViewCell {
     func setImage(_ image: UIImage?) {
         titleImageView.image = image
     }
-
+    
     func setImageURL(_ url: URL?) {
+        imageLoadingTask?.cancel()
+        imageLoadingTask = nil
+        
         if currentImageURL != url {
             titleImageView.image = nil
         }
         currentImageURL = url
+        
+        guard let url = url else { return }
+
+        imageLoadingTask = Task { [weak self] in
+            do {
+                let image = try await self?.imageCache.image(for: url)
+                
+                await MainActor.run { [weak self] in
+                    guard self?.currentImageURL == url else { return }
+                    self?.titleImageView.image = image
+                }
+            } catch {
+            }
+        }
     }
 
     override func prepareForReuse() {
         super.prepareForReuse()
+
+        imageLoadingTask?.cancel()
+        imageLoadingTask = nil
+        
         currentImageURL = nil
         titleImageView.image = nil
     }

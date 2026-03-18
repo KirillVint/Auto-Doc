@@ -15,7 +15,7 @@ final class NewsView: UIView {
     private let initialLoadingSpinner = UIActivityIndicatorView(style: .large)
 
     override init(frame: CGRect) {
-        let layout = NewsLayoutBuilder.makeLayout()
+        let layout = NewsLayoutBuilder().makeLayout()
         self.collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
         super.init(frame: frame)
 
