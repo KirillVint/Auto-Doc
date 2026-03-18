@@ -89,7 +89,6 @@ final class NewsViewController: UIViewController {
     // MARK: - Bindings
 
     private func bindViewModel() {
-        // Список новостей → инкрементальный snapshot
         viewModel.$items
             .receive(on: DispatchQueue.main)
             .sink { [weak self] items in
@@ -97,7 +96,6 @@ final class NewsViewController: UIViewController {
             }
             .store(in: &cancellables)
 
-        // Раскрытые ячейки → reconfigure только изменённый элемент
         viewModel.$expandedIDs
             .receive(on: DispatchQueue.main)
             .sink { [weak self] expandedIDs in
@@ -105,7 +103,6 @@ final class NewsViewController: UIViewController {
             }
             .store(in: &cancellables)
 
-        // Полноэкранный лоадер первой загрузки
         viewModel.$showInitialLoading
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
@@ -114,7 +111,6 @@ final class NewsViewController: UIViewController {
             }
             .store(in: &cancellables)
 
-        // Спиннер в футере пагинации
         viewModel.$isLoadingMore
             .removeDuplicates()
             .receive(on: DispatchQueue.main)

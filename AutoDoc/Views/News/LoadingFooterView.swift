@@ -1,3 +1,9 @@
+//
+//  NewsAPIService.swift
+//  AutoDoc
+//
+//  Created by Кирилл Винтюрин
+//
 import UIKit
 import SnapKit
 

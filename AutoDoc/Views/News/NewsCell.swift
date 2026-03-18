@@ -1,3 +1,9 @@
+//
+//  NewsAPIService.swift
+//  AutoDoc
+//
+//  Created by Кирилл Винтюрин
+//
 import UIKit
 import SnapKit
 
@@ -113,14 +119,11 @@ final class NewsCell: UICollectionViewCell {
         categoryLabel.text = item.categoryType
         setImageURL(item.titleImageUrl)
 
-        // В свернутом состоянии описание скрыто полностью.
-        // По нажатию "Читать полностью" — раскрываем и больше не сворачиваем.
         descriptionLabel.isHidden = !isExpanded
         readMoreButton.isHidden = isExpanded
         readMoreButton.setTitle("Читать полностью", for: .normal)
     }
 
-    /// Устанавливает изображение обложки новости.
     func setImage(_ image: UIImage?) {
         titleImageView.image = image
     }

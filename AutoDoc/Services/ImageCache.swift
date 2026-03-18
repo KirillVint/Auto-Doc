@@ -6,12 +6,10 @@
 import Foundation
 import UIKit
 
-/// Протокол сервиса кэширования изображений.
 protocol ImageCaching: AnyObject {
     func image(for url: URL) async throws -> UIImage?
 }
 
-/// In-memory кэш изображений на NSCache, загрузка через URLSession.
 final class ImageCache: ImageCaching {
 
     private let memoryCache = NSCache<NSURL, UIImage>()

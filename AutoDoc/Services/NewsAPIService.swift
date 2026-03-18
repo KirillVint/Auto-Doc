@@ -7,7 +7,6 @@
 
 import Foundation
 
-/// Протокол сервиса новостей.
 protocol NewsAPIServicing {
     func fetchNews(
         page: Int,
@@ -29,10 +28,6 @@ struct NewsAPIService: NewsAPIServicing {
 
     // MARK: - Public API
 
-    /// - Parameters:
-    ///   - page: Номер страницы (начиная с 1).
-    ///   - pageSize: Количество элементов на странице.
-    /// - Returns: Кортеж массива доменных моделей и общего количества новостей.
     func fetchNews(
         page: Int,
         pageSize: Int

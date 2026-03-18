@@ -7,7 +7,6 @@
 
 import Foundation
 
-/// Протокол универсального сетевого клиента.
 protocol NetworkManaging {
     func request<T: Decodable>(_ request: URLRequest) async throws -> T
 }
@@ -24,7 +23,6 @@ final class NetworkManager: NetworkManaging {
         self.decoder = decoder
     }
 
-    /// Выполняет сетевой запрос и декодирует ответ в указанный тип.
     func request<T: Decodable>(_ request: URLRequest) async throws -> T {
         let (data, response) = try await session.data(for: request)
 

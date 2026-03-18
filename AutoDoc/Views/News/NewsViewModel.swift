@@ -8,7 +8,6 @@
 import Foundation
 import Combine
 
-/// ViewModel новостной ленты: загрузка по страницам, состояние списка и ошибок.
 @MainActor
 final class NewsViewModel {
 
@@ -24,7 +23,7 @@ final class NewsViewModel {
     /// Текущий список новостей.
     @Published private(set) var items: [NewsItem] = []
 
-    /// Словарь для O(1) доступа к элементу по id.
+    /// Словарь для доступа к элементу по id.
     @Published private(set) var itemsByID: [ItemID: NewsItem] = [:]
 
     /// ID раскрытых ячеек.
@@ -75,7 +74,6 @@ final class NewsViewModel {
 
     // MARK: - Public Actions
 
-    /// Загружает первую страницу. Безопасно вызывать повторно — повторные вызовы игнорируются.
     func loadFirstPage() async {
         guard !isLoading else { return }
         isLoading = true
@@ -88,7 +86,6 @@ final class NewsViewModel {
         await fetchPage(page: 1, isFirstPage: true)
     }
 
-    /// Подгружает следующую страницу. Вызывать при достижении конца списка.
     func loadNextPage() async {
         guard hasMorePages, !isLoadingMore, !isLoading else { return }
         isLoadingMore = true
@@ -97,13 +94,11 @@ final class NewsViewModel {
         await fetchPage(page: currentPage + 1, isFirstPage: false)
     }
 
-    /// Раскрывает ячейку с указанным id. Повторный вызов — no-op.
     func expandItem(id: ItemID) {
         guard !expandedIDs.contains(id) else { return }
         expandedIDs.insert(id)
     }
 
-    /// Нужно ли инициировать загрузку следующей страницы при достижении элемента с указанным индексом.
     func shouldTriggerNextPage(for maxVisibleIndex: Int) -> Bool {
         guard hasMorePages, !isLoadingMore, !isLoading else { return false }
         guard !items.isEmpty else { return false }
@@ -124,7 +119,6 @@ final class NewsViewModel {
             } else {
                 items.append(contentsOf: mapped.items)
             }
-            // Обновляем вспомогательные структуры синхронно после изменения items.
             itemsByID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
             currentPage = page
         } catch {

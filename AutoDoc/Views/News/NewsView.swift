@@ -8,7 +8,6 @@
 import UIKit
 import SnapKit
 
-/// Корневая view экрана новостей с UICollectionView и layout'ом.
 final class NewsView: UIView {
 
     let collectionView: UICollectionView
